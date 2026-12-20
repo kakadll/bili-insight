@@ -4,6 +4,17 @@
 
 **全本地、0 元**：不注册、不开通付费服务、不用任何云端转写 API，只花你自己的模型 token。
 
+## 给 Agent 的安装 prompt（复制下面这段发给你的 Agent）
+
+> 请帮我安装这个 skill：https://github.com/kakadll/bili-insight
+> 步骤：
+> 1. 把仓库克隆到你的技能目录（例如 `.dsh/skills/bili-insight/` 或 `~/.dsh/skills/bili-insight/`）。也可以直接问我要放在哪里。
+> 2. 进入该目录，运行 `powershell -ExecutionPolicy Bypass -File scripts\install.ps1`（Windows）。它会创建 `venv`、安装依赖（sherpa-onnx、av、imageio-ffmpeg、numpy、pillow）并下载约 275 MB 的离线模型到 `models/`。非 Windows 时：`python -m venv venv` → `venv/bin/pip install sherpa-onnx av imageio-ffmpeg numpy pillow` → `venv/bin/python scripts/download_models.py`。
+> 3. 问我是否要配置 B 站 SESSDATA（可选）：如果要，我拿到后放进 `<skill-dir>/sessdata`；不要就跳过，没字幕的视频会走本地识别。
+> 4. 装好后告诉我，并用一条视频链接试跑 `meta` + `subtitle` 验证。
+
+如果 Agent 不支持自动克隆，就手动执行上面两步，再让它读 `SKILL.md` 即可。
+
 ## 特性
 
 - **有字幕绝不跑识别**：取字幕只是一次 HTTP 请求，识别+分人要几分钟。
@@ -26,6 +37,14 @@ python -m venv venv
 ```
 
 ## 安装
+
+最快的办法（Windows，一条命令）：克隆仓库后在该目录运行
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+它会一步完成下面 2–3 步，已经存在的步骤会跳过（可重复运行）。想分步做、或不用 Windows，按下面的 1–4 走。
 
 1. 把本仓库放到技能的扫描目录，例如：
 

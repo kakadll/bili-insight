@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python
+#!/usr/bin/env python
 """Fetch Bilibili metadata / subtitles / audio stream / video snapshots.
 
 Run with the skill venv:
@@ -37,6 +37,25 @@ SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # DSH location so a moved/copied skill keeps working.
 SESSDATA_FILE = os.path.join(SKILL_DIR, "sessdata")
 SESSDATA_FILE_FALLBACK = os.path.join(os.path.expanduser("~"), ".dsh", "bili-insight", "sessdata")
+
+
+_INSTALL_HINT = (
+    "Missing Python dependency: {name}\n"
+    "Run the one-shot installer (Windows PowerShell):\n"
+    "    powershell -ExecutionPolicy Bypass -File scripts\\install.ps1\n"
+    "or install manually into your current Python:\n"
+    "    python -m pip install sherpa-onnx av imageio-ffmpeg numpy pillow\n"
+    "(see README.md - Installation)"
+)
+
+
+def _need_import(name: str):
+    """Import a third-party module, with an install hint when it is missing."""
+    try:
+        import importlib
+        return importlib.import_module(name)
+    except ImportError:
+        raise SystemExit(_INSTALL_HINT.format(name=name)) from None
 
 
 def emit(obj) -> None:
@@ -268,8 +287,8 @@ def cmd_audio(args) -> None:
     t0 = time.time()
     n = _download_to(url, m4s, referer=f"https://www.bilibili.com/video/{bvid}")
     # decode to 16k mono wav
-    import numpy as np
-    import av
+    np = _need_import("numpy")
+    av = _need_import("av")
     import wave
 
     c = av.open(m4s)
@@ -316,7 +335,7 @@ def cmd_audio(args) -> None:
 
 def cmd_shots(args) -> None:
     """Cheap frames from Bilibili's videoshot sprites (~every 6 s, 480x270)."""
-    from PIL import Image
+    Image = _need_import("PIL").Image
     import io
 
     bvid = bvid_of(args.target)
@@ -389,7 +408,7 @@ def cmd_shots(args) -> None:
 def cmd_frame(args) -> None:
     """Precise frame via full video stream + ffmpeg seek (expensive; on demand)."""
     import subprocess
-    import imageio_ffmpeg
+    imageio_ffmpeg = _need_import("imageio_ffmpeg")
 
     bvid = bvid_of(args.target)
     v = get_view(bvid)

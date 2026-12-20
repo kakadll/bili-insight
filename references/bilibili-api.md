@@ -1,4 +1,4 @@
-﻿# B 站接口与实测坑（bili-insight 参考）
+# B 站接口与实测坑（bili-insight 参考）
 
 ## 端点
 

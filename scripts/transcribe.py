@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python
+#!/usr/bin/env python
 """Transcribe + diarize a 16 kHz mono wav into a speaker-labelled transcript.
 
 Usage:
@@ -21,14 +21,53 @@ import sys
 import time
 import wave
 
-import numpy as np
-import sherpa_onnx as so
-
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODELS = os.environ.get("BILI_INSIGHT_MODELS", os.path.join(SKILL_DIR, "models"))
 SENSEVOICE_DIR = os.path.join(MODELS, "sensevoice")
 PYANNOTE = os.path.join(MODELS, "pyannote", "model.onnx")
 CAMPP = os.path.join(MODELS, "campplus", "bitsy_adv.onnx")
+
+_INSTALL_HINT = (
+    "Missing Python dependency: {name}\n"
+    "Run the one-shot installer (Windows PowerShell):\n"
+    "    powershell -ExecutionPolicy Bypass -File scripts\\install.ps1\n"
+    "or install manually into your current Python:\n"
+    "    python -m pip install sherpa-onnx av imageio-ffmpeg numpy pillow\n"
+    "(see README.md - Installation)"
+)
+
+
+def _require(name: str):
+    """Import a third-party module, with an install hint when it is missing."""
+    try:
+        import importlib
+        return importlib.import_module(name)
+    except ImportError:
+        raise SystemExit(_INSTALL_HINT.format(name=name)) from None
+
+
+np = _require("numpy")
+so = _require("sherpa_onnx")
+
+
+def _require_models() -> None:
+    """Fail early, with a clear hint, when the offline models are absent."""
+    missing = [
+        p for p in (
+            os.path.join(SENSEVOICE_DIR, "model.int8.onnx"),
+            os.path.join(SENSEVOICE_DIR, "tokens.txt"),
+            PYANNOTE,
+            CAMPP,
+        )
+        if not os.path.exists(p)
+    ]
+    if missing:
+        raise SystemExit(
+            "Missing model file(s):\n  " + "\n  ".join(missing) + "\n"
+            "Download them (about 275 MB, from hf-mirror):\n"
+            "    <venv>\\Scripts\\python.exe scripts\\download_models.py\n"
+            "or run scripts\\install.ps1 (see README.md - Installation)"
+        )
 
 
 def load_wav(path: str):
@@ -72,6 +111,8 @@ def main() -> None:
     ap.add_argument("--language", default="zh")
     ap.add_argument("--min-seg", type=float, default=0.3)
     args = ap.parse_args()
+
+    _require_models()
 
     sr, audio = load_wav(args.wav)
     dur = len(audio) / sr

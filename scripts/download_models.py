@@ -1,8 +1,9 @@
-﻿import os, sys, time, urllib.request
+import os, sys, time, urllib.request
 
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODELS = os.environ.get("BILI_INSIGHT_MODELS", os.path.join(SKILL_DIR, "models"))
 BASE = "https://hf-mirror.com"
+REFRESH = "--refresh" in sys.argv[1:]
 
 FILES = [
     ("csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17", "model.int8.onnx", "sensevoice/model.int8.onnx"),
@@ -14,7 +15,7 @@ FILES = [
 def download(repo, fname, rel):
     dst = os.path.join(MODELS, rel.replace("/", os.sep))
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    if os.path.exists(dst) and os.path.getsize(dst) > 0:
+    if not REFRESH and os.path.exists(dst) and os.path.getsize(dst) > 0:
         print(f"SKIP exists {rel} {os.path.getsize(dst):,}", flush=True)
         return True
     url = f"{BASE}/{repo}/resolve/main/{fname}"
