@@ -3,8 +3,8 @@ name: bili-insight
 description: 把 B 站视频链接变成覆盖绝大部分内容的完整总结，并支持 B 站全站浏览。优先取官方/AI 字幕，无字幕时本地 SenseVoice 识别 + pyannote/CAM++ 说话人分离，输出带说话人标签的逐字稿与总结；还能看评论、相关推荐、搜索、热门、排行、UP 主主页、收藏夹、历史、动态和官方 AI 总结。全本地 0 元（只用模型 token），支持按需抽帧看画面。当用户发来 bilibili.com / b23.tv 链接并要求总结、转写、分人、评估，或要求搜 B 站、看评论/热门/UP 主/收藏夹时使用。
 whenToUse: 用户给出 B 站视频链接（bilibili.com/video/BV... 或 b23.tv/...）并要求「总结这个视频」「讲什么」「谁说了什么」「转写」「看看内容」「评估」时；或明确提到「B 站视频总结」「分人」「逐字稿」「B 站搜索」「B 站热门」「B 站 UP 主」「B 站评论」。
 metadata:
-  version: "2.1.0"
-  runtime: "skill/venv (Python 3.14, sherpa-onnx 2.0.4, av, imageio-ffmpeg, numpy, pillow)"
+  version: "2.2.0"
+  runtime: "skill/venv (Python 3.14, sherpa-onnx 2.0.4, av, imageio-ffmpeg, numpy, pillow, pypinyin)"
 ---
 
 # bili-insight — B 站视频「看内容 + 分人 + 总结 + 全站浏览」
@@ -26,6 +26,7 @@ $SCRIPT = <skill-dir>/scripts
    `meta` → `subtitle` → 有字幕直接用 → 无字幕才 `audio` + `transcribe`。
 2. **`--speakers N` 必须传**（除非确定单人）。自动聚类会过分割（实测 4 人视频分出 10 人）。
 3. **画面默认不抽。** 文字够用就别抽帧；用户问「画面里是什么」才走 `shots` / `frame`。
+4. **无字幕视频：ASR 后必须做二次纠正（4.6）再写总结。** 用标题/简介/标签/评论/相关推荐 + 术语表找同音错词候选，`web_search` 或抽帧核实后 `apply`；不核实的不要改。
 
 ## 0.1 成稿原则（和铁律同等重要）
 
@@ -51,6 +52,7 @@ $SCRIPT = <skill-dir>/scripts
   │
   ├─ audio --out <dir>            # 匿名可下，下完自动转 16k mono wav
   │    └─ transcribe <wav> --speakers N
+  │         └─ correct_asr suggest → 逐条核实（web_search/抽帧）→ apply   # 见 4.6
   │
   ├─ 旁证：comments / related / ai-summary
   │
@@ -65,7 +67,7 @@ $SCRIPT = <skill-dir>/scripts
 ```
 $VPY $SCRIPT\bili_fetch.py meta "<url或BV号>"
 ```
-输出 JSON：`bvid / title / duration / owner{mid,name} / desc / stats / pages[]`。
+输出 JSON：`bvid / title / duration / owner{mid,name} / desc / tname / tags[] / stats / pages[]`。
 **必读**：`desc` 里的嘉宾名、简介、分P列表，是后面还原人名和选分P的依据。
 
 ### subtitle — 官方/AI 字幕（需 SESSDATA）
@@ -249,6 +251,35 @@ $VPY $SCRIPT\bili_fetch.py dynamic --max 20
 - 用户问「画面里是什么」「这张图/PPT 讲了啥」时才走 shots / frame。
 - 抽帧后读图，图会进上下文（约 1000–1600 token/帧）。
 
+### 4.6 ASR 二次纠正（无字幕视频必做）
+
+SenseVoice 会把专名/术语/同音词写错（实测：黎曼猜想→李万猜想、千禧难题→迁徙难题）。**跑完 `transcribe` 不要直接写总结**，按下面四步走：
+
+1. **建词库**：`meta` 现在会返回 `tags`（B 站标签）与 `tname`；再取 `comments --max 20`（高赞常出现正确写法）、`related --max 10`（相关视频标题）。这些与标题/简介/UP 名一起构成「视频自身词库」；内置 `references/glossary.md` 另有一份常用术语表与常见同音误识对。
+2. **找候选**（只提示，不自动改）：
+   ```
+   $VPY $SCRIPT\correct_asr.py suggest <dir>\transcript.json --meta <dir>\meta.json --comments <dir>\comments_all.txt --related <dir>\related.json --out <dir>
+   ```
+   输出 `asr_candidates.md` / `asr_candidates.json`：疑似错词、拼音、候选更正、来源（title/tag/glossary/comments…）、上下文。脚本按拼音（含近音：同声母或同韵母）+ 视频词库匹配，**是否改由你核实**。
+3. **逐条核实**（每条都要有依据；改错比不改更糟）：
+   - 优先看**同音/近音专名**：人名、机构、书名/作品名、术语、地名、数字、英文缩写；
+   - `web_search`：query 用「视频主题 + 候选词」或「候选词 + 正确写法」，短查询（<90 字符），例如 `黎曼猜想 千禧难题`、`迁徙难题 千禧难题`；
+   - 画面原生文字优先：`frame --at <时间>` 抽一帧看字幕/PPT（疑点处取相邻时刻）；
+   - 评论/弹幕/简介/标签里常有正确写法；仍不能确认的**保留原文**，正文标 `【?】`、写入「存疑处」。
+4. **应用**：把确认的写成 `<dir>\corrections.json`：
+   ```json
+   [{"wrong": "李万猜想", "right": "黎曼猜想", "evidence": "标题/标签+web_search: ..."},
+    {"wrong": "迁徙难题", "right": "千禧难题", "evidence": "标签+评论+web_search: ..."}]
+   ```
+   ```
+   $VPY $SCRIPT\correct_asr.py apply <dir>\transcript.json --corrections <dir>\corrections.json --out <dir>
+   ```
+   生成 `corrected.json` / `corrected.txt` 与 `corrections_report.md`；**后续总结用 corrected 版本**，成稿里注明改了哪些词（如「转写误识已更正：李万猜想→黎曼猜想」）。
+
+**成稿前再查一遍**：对 `corrected` 再跑一次 `suggest` 看是否还有高分候选；把正文里所有 `【?】` 逐条过一遍（能核实的改掉，不能核实的保留在「存疑处」）。
+
+`pypinyin` 未安装时脚本退回字符相似度，能力变弱——装一下：`$VPY -m pip install pypinyin`。
+
 ## 5. Token 控制
 
 | 做法 | 省多少 |
@@ -269,7 +300,7 @@ $VPY $SCRIPT\bili_fetch.py dynamic --max 20
 - **GitHub 不可达**；hf-mirror.com 可达。
 - **SESSDATA 存在 `<skill-dir>/sessdata`**，只在 `bili_fetch.py` 里用，只发往 api.bilibili.com。
 - **字幕接口是 wbi 签名**，脚本已实现（w_rid + wts）。
-- 依赖：sherpa-onnx 2.0.4（**CPU-only wheel**，GPU 用不上）、av、imageio-ffmpeg、numpy、pillow。
+- 依赖：sherpa-onnx 2.0.4（**CPU-only wheel**，GPU 用不上）、av、imageio-ffmpeg、numpy、pillow、pypinyin（ASR 二次纠正用，可选）。
 - 模型：SenseVoice int8（240MB）+ pyannote segmentation（6MB）+ CAM++ 声纹（27MB，`bitsy_adv.onnx`）。
 - **CAM++ 必须用 `bitsydarel/campplus-onnx` 的那个**，Alkd/welcomyou 版缺 metadata 加载失败。
 - **venv 的 `sitecustomize.py`** 修补了沙箱内 `tempfile.mkdtemp` 不可写的问题——别删。

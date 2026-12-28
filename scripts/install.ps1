@@ -53,9 +53,9 @@ if (-not (Test-Path $vpy)) {
 }
 
 # --- dependencies ---------------------------------------------------------
-Write-Step "Installing Python dependencies (sherpa-onnx av imageio-ffmpeg numpy pillow)"
+Write-Step "Installing Python dependencies (sherpa-onnx av imageio-ffmpeg numpy pillow pypinyin)"
 & $vpy -m pip install --upgrade pip --quiet
-& $vpy -m pip install --upgrade sherpa-onnx av imageio-ffmpeg numpy pillow
+& $vpy -m pip install --upgrade sherpa-onnx av imageio-ffmpeg numpy pillow pypinyin
 if ($LASTEXITCODE -ne 0) {
     Write-Host "ERROR: pip install failed. Check your network / package mirror." -ForegroundColor Red
     exit 1

@@ -178,6 +178,13 @@ def cmd_meta(args) -> None:
     bvid = bvid_of(args.target)
     v = get_view(bvid)
     pages = v.get("pages") or []
+    tags = []
+    try:
+        td = http_json(f"{API}/x/tag/archive/tags?bvid={bvid}", referer=f"https://www.bilibili.com/video/{bvid}/")
+        if td.get("code") == 0:
+            tags = [t.get("tag_name") for t in (td.get("data") or []) if t.get("tag_name")]
+    except Exception:
+        tags = []
     emit({
         "ok": True,
         "bvid": v.get("bvid"),
@@ -186,6 +193,8 @@ def cmd_meta(args) -> None:
         "duration_text": v.get("duration", 0),
         "owner": {"mid": (v.get("owner") or {}).get("mid"), "name": (v.get("owner") or {}).get("name")},
         "desc": (v.get("desc") or "")[:800],
+        "tname": v.get("tname") or "",
+        "tags": tags,
         "stats": v.get("stat"),
         "pages": [{"page": p.get("page"), "cid": p.get("cid"), "part": p.get("part"), "duration": p.get("duration")} for p in pages],
     })
